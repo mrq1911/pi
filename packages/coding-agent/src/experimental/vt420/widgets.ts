@@ -3,6 +3,7 @@
  * boxed selector list. Multi-row symbols are assembled from DEC Technical composite pieces.
  */
 
+import { fuzzyFilter } from "@earendil-works/pi-tui";
 import {
 	ATTR_BOLD,
 	ATTR_REVERSE,
@@ -374,6 +375,23 @@ export interface SelectorView {
 	selected: number;
 	top: number;
 	hint: string;
+}
+
+/**
+ * The items a typed filter leaves, matched on what their rows show rather than on values such as file paths, whose every
+ * letter would match: the rows holding the typed words, or when none does, those matching letter by letter. They keep
+ * the list's own order, so a key only takes rows away instead of shuffling them, which on a serial line costs a redraw.
+ */
+export function filterItems<T extends SelectorItem>(items: readonly T[], query: string): T[] {
+	const shown = (item: T): string => `${item.label} ${item.detail ?? ""}`;
+	const words = query
+		.toLowerCase()
+		.split(/[\s/]+/)
+		.filter(Boolean);
+	const typed = items.filter((item) => words.every((word) => shown(item).toLowerCase().includes(word)));
+	if (typed.length > 0) return typed;
+	const matching = new Set(fuzzyFilter([...items], query, shown));
+	return items.filter((item) => matching.has(item));
 }
 
 /** A boxed list filling `height` rows; the selected row is marked with ◆ and bold. */

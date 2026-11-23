@@ -100,6 +100,7 @@ import {
 import { treeRows } from "./tree.ts";
 import {
 	type CommandInfo,
+	filterItems,
 	formatRate,
 	formatTokens,
 	gauge,
@@ -2682,9 +2683,7 @@ export class Vt420App {
 
 	private refilter(mode: Extract<Mode, { kind: "selector" }>): void {
 		const query = mode.filter.text.trim();
-		mode.filtered = query
-			? fuzzyFilter(mode.items, query, (item) => `${item.label} ${item.detail ?? ""} ${item.value}`)
-			: mode.items;
+		mode.filtered = query ? filterItems(mode.items, query) : mode.items;
 		mode.selected = 0;
 		mode.top = 0;
 	}
