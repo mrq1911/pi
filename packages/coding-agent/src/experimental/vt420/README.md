@@ -229,6 +229,9 @@ the session, per branch, and shows as the `/goal` typed, in a resumed session to
 
 `/loop` is an extension (`extensions/loop.ts`) that `install.sh` links into `~/.pi/agent/extensions`, so the npm pi
 loads it too, as it does `/rename`, another name for `/name`, for fingers trained on other agents.
+[pi-subagents](https://github.com/nicobailon/pi-subagents) starts its children on a built pi, which pi-vt420's source
+checkout is not, so `pi-vt420.sh` points it at the npm pi behind `pi-classic` (1.2 or later), unless
+`PI_SUBAGENTS_PI_CODING_AGENT_PACKAGE_ROOT` already names one.
 Left alone, local models say what they are doing only in their thinking, which rolls by and folds away, so pi-vt420
 (not the npm pi) keeps them talking: a rule in the system prompt asks for a short sentence when the model starts
 something new, finds something or changes plan, and since small models forget a rule that far back, a note at the end
