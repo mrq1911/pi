@@ -147,7 +147,10 @@ npm pi relinks `pi` to it, and `pi-vt420-update` puts it back.
   normal mode. Any other emulator gets the session's name, or else the directory, as its window title (or an
   extension's title), and the title it had before back on exit, from the terminal's title stack. Emulators, behind
   vt420-term too, also hear what the agent is doing, as stock pi tells them (OSC 7501: working, blocked on a dialog or a
-  sign-in, done, failed), which zellij's inbox shows; a VT420 hears none of it, and `PI_PROGRAM_STATUS=0` turns it off.
+  sign-in, done, failed), which zellij's inbox shows; a VT420 hears none of it, and `PI_PROGRAM_STATUS=0` turns it off. They also glow in a
+  VT420 phosphor's colours, white by default as the browser emulator draws it, or green or amber (`--phosphor`,
+  `"phosphor"`, `/phosphor`, which keeps the choice; `off` leaves the terminal's own), with the terminal's own colours
+  back on exit; zellij keeps them for the pane.
 
 ## Keys
 

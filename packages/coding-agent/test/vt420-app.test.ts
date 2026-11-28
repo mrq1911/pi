@@ -356,6 +356,39 @@ describe("vt420 app", () => {
 		}
 	});
 
+	it("gives an emulator a VT420 phosphor's colours, and the terminal's own back on exit", async () => {
+		const harness = await createHarness();
+		harnesses.push(harness);
+		const saved: unknown[] = [];
+		const colors = (running: Running): string[] =>
+			running.output.join("").match(/\x1b\]1[012]{1,2};?[^\x1b]*\x1b\\/g) ?? [];
+		const app = await start(
+			harness,
+			{ unicode: true, supplemental: "latin1", statusLine: false },
+			undefined,
+			undefined,
+			{ saveSettings: (settings) => saved.push(settings) },
+		);
+		// white by default: the text and cursor lit, the background the tube's faint glow
+		expect(colors(app)).toEqual(["\x1b]10;#eef4ff\x1b\\", "\x1b]11;#0c0d0f\x1b\\", "\x1b]12;#eef4ff\x1b\\"]);
+		await app.submit("/phosphor amber");
+		expect(colors(app).slice(-3)).toEqual([
+			"\x1b]10;#ffb848\x1b\\",
+			"\x1b]11;#0d0b08\x1b\\",
+			"\x1b]12;#ffb848\x1b\\",
+		]);
+		expect(saved).toEqual([{ phosphor: "amber" }]);
+		await app.key("ctrl+d");
+		await app.done;
+		expect(colors(app).slice(-3)).toEqual(["\x1b]110\x1b\\", "\x1b]111\x1b\\", "\x1b]112\x1b\\"]);
+
+		// a VT420 glows in its own colour
+		const vt420 = await start(harness);
+		await vt420.key("ctrl+d");
+		await vt420.done;
+		expect(colors(vt420)).toEqual([]);
+	});
+
 	it("brings back the session's prompts with Up when it resumes one", async () => {
 		const harness = await createHarness();
 		harnesses.push(harness);

@@ -152,9 +152,38 @@ export interface Vt420AppOptions {
 	saverMoveMs?: number;
 	/** How many latest steps of the stretch going on stay open, or "auto": as many as fit the screen. */
 	foldAfter?: FoldAfter;
+	/** The colour an emulator's screen takes, a VT420's phosphor; "off" leaves the terminal's own. */
+	phosphor?: Phosphor | "off";
 	/** Keep settings changed by a command, such as /screensaver. */
-	saveSettings?(settings: { screensaver?: SaverMode; screensaverMinutes?: number; foldAfter?: FoldAfter }): void;
+	saveSettings?(settings: {
+		screensaver?: SaverMode;
+		screensaverMinutes?: number;
+		foldAfter?: FoldAfter;
+		phosphor?: Phosphor | "off";
+	}): void;
 }
+
+export type Phosphor = "white" | "green" | "amber";
+
+/** A VT420's phosphors lit full, as the browser emulator draws them. */
+const PHOSPHORS: Readonly<Record<Phosphor, readonly [number, number, number]>> = {
+	white: [238, 244, 255],
+	green: [92, 255, 140],
+	amber: [255, 184, 72],
+};
+
+/** An emulator's text, cursor and background in a phosphor's colours: lit for the text, its faint glow for the tube. */
+export function phosphorColors(phosphor: Phosphor): string {
+	const [r, g, b] = PHOSPHORS[phosphor];
+	const hex = (...rgb: number[]): string =>
+		`#${rgb.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
+	const glow = 0.0335;
+	const lit = hex(r, g, b);
+	return `\x1b]10;${lit}\x1b\\\x1b]11;${hex(4 + r * glow, 5 + g * glow, 6 + b * glow)}\x1b\\\x1b]12;${lit}\x1b\\`;
+}
+
+/** The terminal's own text, background and cursor colours back. */
+const PHOSPHOR_RESET = "\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\";
 
 /** Longest working directory the footer shows; longer ones shrink to their last component. */
 const FOOTER_DIRECTORY_WIDTH = 24;
@@ -241,6 +270,11 @@ export const COMMANDS: readonly CommandInfo[] = [
 	{ name: "expand", args: "[on|off]", description: "show tool calls in full, or one line each" },
 	{ name: "scroll", args: "[on|off]", description: "Up, Down and the wheel scroll the transcript" },
 	{ name: "screensaver", args: "[off|blank|progress|matrix] [min]", description: "dark screen now, or set when" },
+	{
+		name: "phosphor",
+		args: "[white|green|amber|off]",
+		description: "an emulator's screen in a VT420 phosphor's colours",
+	},
 	{ name: "quit", description: "exit, also /q" },
 ];
 
@@ -456,6 +490,9 @@ export class Vt420App {
 	 * decides instead.
 	 */
 	private readonly reportStatus: boolean;
+	/** An emulator not behind vt420-term takes a phosphor's colours; a VT420 has its own. */
+	private readonly phosphorHere: boolean;
+	private phosphor: Phosphor | "off";
 	private readonly programStatus: ProgramStatusReporter;
 	private dialogs = 0;
 	private shownTitle = "";
@@ -495,6 +532,8 @@ export class Vt420App {
 		this.saverHere = !caps.unicode && caps.level >= 4;
 		this.footerInTitle = caps.unicode && !caps.statusLine && behindVt420() !== undefined;
 		this.windowTitle = caps.unicode && !this.footerInTitle;
+		this.phosphorHere = caps.unicode && !this.footerInTitle;
+		this.phosphor = options.phosphor ?? "white";
 		const statusSetting = process.env.PI_PROGRAM_STATUS;
 		this.reportStatus = statusSetting === "1" || (statusSetting !== "0" && caps.unicode);
 		this.programStatus = new ProgramStatusReporter(
@@ -564,6 +603,7 @@ export class Vt420App {
 		}
 		// the window's own title onto the terminal's title stack, for the exit to put back
 		if (this.windowTitle) this.io.write("\x1b[22;0t");
+		if (this.phosphorHere && this.phosphor !== "off") this.io.write(phosphorColors(this.phosphor));
 		this.io.onResize(() => {
 			this.renderer.resize(this.io.caps.rows, this.io.caps.columns);
 			this.liveTop = 0;
@@ -580,6 +620,7 @@ export class Vt420App {
 		await exited;
 		this.closed = true;
 		if (this.reportStatus) this.io.write(formatProgramStatus({ state: "clear" }));
+		if (this.phosphorHere && this.phosphor !== "off") this.io.write(PHOSPHOR_RESET);
 		// the next program's title, not pi's footer
 		if (this.footerInTitle) this.io.write("\x1b]2;\x1b\\");
 		// the title the window had before, from the terminal's title stack
@@ -1439,6 +1480,9 @@ export class Vt420App {
 				return true;
 			case "screensaver":
 				this.screensaverCommand(args);
+				return true;
+			case "phosphor":
+				this.phosphorCommand(args);
 				return true;
 			case "quit":
 			case "exit":
@@ -3117,6 +3161,27 @@ export class Vt420App {
 	 * `/screensaver` with a mode keeps it as the setting, and with minutes the wait; without minutes, or with 0, it
 	 * starts at once.
 	 */
+	/** `/phosphor`: an emulator's screen in a VT420 phosphor's colours, or the terminal's own; kept for next time. */
+	private phosphorCommand(args: string): void {
+		const word = args.trim();
+		if (!word) {
+			this.notice("info", `Phosphor: ${this.phosphor}${this.phosphorHere ? "" : " (a VT420 has its own)"}`);
+			return;
+		}
+		if (word !== "white" && word !== "green" && word !== "amber" && word !== "off") {
+			this.notice("warning", "Usage: /phosphor [white|green|amber|off]");
+			return;
+		}
+		this.phosphor = word;
+		if (this.phosphorHere) this.io.write(word === "off" ? PHOSPHOR_RESET : phosphorColors(word));
+		try {
+			this.options.saveSettings?.({ phosphor: word });
+		} catch (error) {
+			this.notice("error", `Cannot keep the setting: ${errorMessage(error)}`);
+		}
+		this.flash(word === "off" ? "Phosphor off: the terminal's own colours" : `Phosphor: ${word}`);
+	}
+
 	private screensaverCommand(args: string): void {
 		if (!this.saverHere) {
 			this.noSaverHere();

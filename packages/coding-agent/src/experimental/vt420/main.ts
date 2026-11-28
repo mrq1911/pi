@@ -50,6 +50,8 @@ interface Vt420Config {
 	screensaverMinutes?: number;
 	/** How many latest steps of the stretch going on stay open, or "auto": as many as fit the screen. */
 	foldAfter?: "auto" | number;
+	/** An emulator's screen in a VT420 phosphor's colours, or "off". */
+	phosphor?: "white" | "green" | "amber" | "off";
 }
 
 interface Args {
@@ -93,6 +95,7 @@ Terminal
       --status-line <mode>  auto, on or off: footer on the host-writable status line
       --double-size <mode>  auto, on or off: double-width and double-height lines (letter-spaced when off)
       --encoding <mode>     auto, dec or utf8: DEC character sets, or Unicode for emulators
+      --phosphor <colour>   white, green, amber or off: an emulator's screen in a VT420 phosphor's colours
       --latin1, --dec-mcs   supplemental set for G3 (default: the terminal's preference)
       --8bit                send supplemental glyphs as 8-bit GR codes
       --baud <n>            line speed for output pacing (detected on serial ports)
@@ -206,6 +209,14 @@ function parseArgs(argv: readonly string[], config: Vt420Config): Args {
 				const mode = value();
 				if (mode !== "auto" && mode !== "on" && mode !== "off") fail("--double-size must be auto, on or off");
 				args.config.doubleSize = mode;
+				break;
+			}
+			case "--phosphor": {
+				const colour = value();
+				if (colour !== "white" && colour !== "green" && colour !== "amber" && colour !== "off") {
+					fail("--phosphor must be white, green, amber or off");
+				}
+				args.config.phosphor = colour;
 				break;
 			}
 			case "--encoding": {
@@ -412,6 +423,7 @@ async function main(): Promise<void> {
 		screensaver: config.screensaver,
 		screensaverMinutes: config.screensaverMinutes,
 		foldAfter: config.foldAfter,
+		phosphor: config.phosphor,
 		saveSettings: (settings) => saveConfig(configPath, settings),
 	});
 	try {
